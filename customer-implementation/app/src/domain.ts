@@ -1,0 +1,11 @@
+export type Passage = Readonly<{page:number;index:number;text:string;box:readonly [number,number,number,number]}>;
+export type Source = Readonly<{id:string;name:string;sha256:string;bytes:Uint8Array;passages:readonly Passage[];pages:number}>;
+export type Claim = Readonly<{id:string;original:number;origin:string;episode:string;kind:'therapy-days';assertion?:string}>;
+export type Rule = Readonly<{id:string;version:string;minimum:number;kind:'therapy-days';episode:string}>;
+export type Correction = Readonly<{revision:number;previous:number;revised:number;reason:string;at:string;sourceFingerprint:string}>;
+export type SourceAction = Readonly<{revision:number;action:'add'|'replace'|'retire';sourceId:string;previousSha256:string|null;newSha256:string|null;reason:string;at:string}>;
+export type Case = Readonly<{id:string;claim:Claim;rule:Rule;sources:readonly Source[];corrections:readonly Correction[];archivedSources:readonly Source[];sourceActions:readonly SourceAction[];notes?:readonly ReviewNote[];ruleActions?:readonly RuleAction[];revision:number}>;
+export type EvidenceRef = Readonly<{sourceId:string;sha256:string;page:number;index:number;excerpt:string;box:Passage['box'];days:number|null;reason?:string}>;
+export type Finding = Readonly<{accuracy:'supported'|'contradicted'|'unverified'|'conflict';requirement:'met'|'unmet'|'undetermined';disposition:'review required'|'reviewed';currentClaim:number;documented:number|null;originalClaim:number;evidence:readonly EvidenceRef[];issues:readonly string[];sourceFingerprint:string;revision:number}>;
+export type ReviewNote = Readonly<{revision:number;reason:string;at:string}>;
+export type RuleAction = Readonly<{revision:number;previous:Rule;revised:Rule;reason:string;at:string}>;
