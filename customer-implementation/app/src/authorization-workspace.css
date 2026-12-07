@@ -29,3 +29,15 @@
 @media(max-width:900px){
  .mobile-workspace:has([role=tabpanel][data-state=active] .pa-routing){height:clamp(320px,calc(100dvh - 320px),680px)}
 }
+/* Local handoff revision workspace; no clinical controls share these fields. */
+.route-editor{display:grid;gap:.6rem;padding:.75rem 0;border-bottom:1px solid var(--line);margin-bottom:.75rem}
+.route-editor h3,.route-editor p{margin:0}
+.route-editor h3{font-size:.9rem}
+.route-editor label{display:grid;gap:.35rem;font-weight:700;font-size:.78rem;min-width:0}
+.route-editor select{font:inherit;font-weight:500;width:100%;min-width:0;min-height:44px;border:1px solid #a8b8bf;border-radius:5px;padding:.45rem;background:#fff;color:#142e38}
+.route-fields{display:grid;gap:.55rem}
+.route-actions{display:flex;gap:.35rem;flex-wrap:wrap}
+.route-editor .text-action,.route-editor .primary,.route-editor .secondary,.route-editor summary{min-height:44px}
+.route-editor summary{display:list-item;line-height:44px;cursor:pointer;font-size:.8rem;font-weight:700}
+.route-proof{padding:.6rem;background:#edf4f2;border-left:3px solid #3d756c}
+.route-editor ol{padding-left:1.2rem;margin:.25rem 0;font-size:.8rem}

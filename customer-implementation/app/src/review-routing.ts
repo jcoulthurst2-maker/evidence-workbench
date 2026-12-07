@@ -29,7 +29,7 @@ const bindings:readonly Binding[] = [
 ];
 
 type Hold = Readonly<{status:'hold'; reason:string}>;
-type Bound = Readonly<{status:'bound'; id:string; version:number; canonical:string; team:(owner:string)=>string|null}>;
+type Bound = Readonly<{status:'bound'; id:string; version:number; localRevision?:number; canonical:string; team:(owner:string)=>string|null}>;
 export type Routing = Hold|Bound;
 const safeLabel=(label:unknown):label is string=>typeof label==='string'&&/^[A-Za-z][A-Za-z0-9 /-]{2,47}$/.test(label);
 const hold=(reason:string):Hold=>({status:'hold',reason});
@@ -52,4 +52,4 @@ export function resolveRouting(scope:Scope, assigned:readonly Binding[]=bindings
     routeNames.filter(role=>routes.has(role)).map(role=>[role,routes.get(role)])]);
   return {status:'bound',id:p.id,version:p.version,canonical,team:(owner:string)=>routes.get(owner)??null};
 }
-export const routingLabel=(r:Routing)=>r.status==='bound'?r.id+' v'+r.version:'Routing on hold';
+export const routingLabel=(r:Routing)=>r.status==='bound'?r.id+' v'+r.version+(r.localRevision?' / local r'+r.localRevision:''):'Routing on hold';

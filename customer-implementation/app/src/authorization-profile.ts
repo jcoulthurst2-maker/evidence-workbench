@@ -79,17 +79,17 @@ export function boundAuthorizationSources(spec:CaseSpec,sources:readonly Source[
  if(!exact(imported,'SUMMARY PROVENANCE: Imported synthetic AI fixture; unverified at intake')||!spec.findings.every(f=>exact(imported,'AI ' + f.label + ': '+paintAssertion(f))&&imported?.passages.filter(p=>p.text.toLowerCase().startsWith(('AI '+f.label+':').toLowerCase())).length===1))issues.push('Original AI summary does not match the retained import. Do not substitute a different assertion.');
  return {qualified,issues};
 }
-export function authorizationRouting(spec:CaseSpec){
+export function authorizationRouteScope(spec:CaseSpec){
  const m=authorizationFor(spec)?.metadata;
- return resolveRouting({caseId:spec.id,organization:m?.author??'',policy:m?.policy??''});
+ return {caseId:spec.id,organization:m?.author??'',policy:m?.policy??''};
 }
+export function authorizationRouting(spec:CaseSpec){return resolveRouting(authorizationRouteScope(spec));}
 export {routingLabel};
-export function documentationRequest(f:PortfolioFinding,spec:CaseSpec=authorizationSpec){
+export function documentationRequest(f:PortfolioFinding,spec:CaseSpec=authorizationSpec,routing=authorizationRouting(spec)){
  // A factual correction is not a request for another clinical document.
  if(f.status==='contradicted'&&f.documented!==null&&f.requirement==='met')return null;
  const request=authorizationFor(spec)?.requests(f);
  if(!request)return null;
- const routing=authorizationRouting(spec);
  return {...request,team:routing.status==='bound'?routing.team(request.owner):null};
 }
 function initialRequest(f:PortfolioFinding):{owner:string;request:string}|null {

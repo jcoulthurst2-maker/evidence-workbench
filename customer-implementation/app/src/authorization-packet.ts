@@ -60,12 +60,11 @@ const title=(f:PortfolioFinding)=> (f.requirementLabel.split(' · ')[0])+' | '+f
 const stateOf=(f:PortfolioFinding)=> f.kind==='manual-review'?'Manual review; not determined':
  (f.requirement==='met'?'Documentation met':f.requirement==='unmet'?'Requirement unmet':'Requirement undetermined')+' | '+
  (f.status==='supported'?'Source-supported review value':f.status==='contradicted'?'Assertion discrepancy; correction not recorded':f.status==='conflict'?'Conflicting evidence':f.status==='missing'?'Missing evidence':f.status==='ambiguous'?'Ambiguous evidence':'Unsupported evidence');
-export async function writeAuthorizationPdf(kind:'packet'|'requests',{spec,report,state}:Packet){
+export async function writeAuthorizationPdf(kind:'packet'|'requests',{spec,report,state}:Packet,routing=authorizationRouting(spec)){
  const registration=authorizationFor(spec);
  const metadata=registration?.metadata;
  if(!metadata)throw Error('This authorization profile is not available for export.');
  const displayId=spec.id.toUpperCase();
- const routing=authorizationRouting(spec);
  // Audit identifier only: not a digital signature, sensitive-data boundary or approval.
  const snapshot=JSON.stringify(['evidence-preparation-v1',report.revision,report.fingerprint,
   state.actions,routing.status==='bound'?routing.canonical:routing]);
@@ -73,7 +72,7 @@ export async function writeAuthorizationPdf(kind:'packet'|'requests',{spec,repor
  const fingerprint=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  const name=kind==='packet'?'Authorization preparation packet':'Missing-information request';
  const byId=new Map(state.sources.map(s=>[s.id,s]));
- const requests=report.findings.flatMap(f=>{const r=documentationRequest(f,spec);return r?[{f,...r}]:[];});
+ const requests=report.findings.flatMap(f=>{const r=documentationRequest(f,spec,routing);return r?[{f,...r}]:[];});
  const openCount=report.findings.filter(f=>f.status!=='supported'||f.requirement!=='met').length;
  const pages:string[][]=[];
  let page:string[]=[], y=0;

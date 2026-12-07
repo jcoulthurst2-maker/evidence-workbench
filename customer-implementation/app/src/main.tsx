@@ -8,8 +8,10 @@ import {Activity,ArrowLeft,ArrowRight,ArrowUpDown,Check,ChevronDown,ChevronLeft,
 import type {Source,Passage} from './domain.ts';
 import {parsePdf,renderPdf,warmPdfDecoder} from './pdf.ts';
 import {inspectCase,applyCaseAction,recordSourceChange} from './portfolio-engine.ts';
-import {authorizations,authorizationFor,authorizationRouting,routingLabel,documentationRequest,paintAssertion,sourceRole} from './authorization-profile.ts';
-import {read,write} from './review-cache.ts';
+import {authorizations,authorizationFor,authorizationRouting,authorizationRouteScope,routingLabel,documentationRequest,paintAssertion,sourceRole} from './authorization-profile.ts';
+import {read,write,readRoute,commitRoute,readExportSnapshot} from './review-cache.ts';
+import {previewRoute,sameRouting,teamOptions,type RouteView,type RoutePreview,type RouteEnvelope} from './operational-routing.ts';
+import {routeNames} from './review-routing.ts';
 import {tick,elapsed} from './timing.ts';
 import './workbench.css';
 import './authorization-workspace.css';
@@ -45,6 +47,7 @@ type WorklistActions={openCase:(spec:Spec)=>void};
 // stable while independently prepared cases arrive; otherwise mounted rows
 // lose their keyboard focus even when their data and keys are unchanged.
 const worklistColumns:ColumnDef<WorklistRow>[]=[{accessorKey:'title',header:'Review case',cell:({row,table})=><button className="case-open" onClick={()=>(table.options.meta as WorklistActions).openCase(row.original.spec)}><strong>{row.original.title}</strong><small>{row.original.id.toUpperCase()} · {row.original.context}</small></button>},{accessorKey:'open',header:'Status',cell:({row,table})=><div className="queue-disposition"><Pill ok={!row.original.open}>{row.original.open?row.original.open+' open':'Checks passed'}</Pill><small>{row.original.review==='recorded-open'?'Review recorded':row.original.review==='stale'?'Review needs refresh':row.original.prepared?row.original.prepared+' correction(s) ready':'Not yet reviewed'}</small></div>},{accessorKey:'complete',header:'Documentation',cell:({row,table})=><span>{row.original.complete}/{row.original.findings} documented</span>},{accessorKey:'docs',header:'Sources',cell:({getValue})=><span className="inline"><FileText size={15}/>{String(getValue())}</span>},{id:'next',header:'',enableSorting:false,cell:({row,table})=><button className="icon open-cell" aria-label={'Open '+row.original.title} onClick={()=>(table.options.meta as WorklistActions).openCase(row.original.spec)}><ArrowRight size={17}/></button>}];
+function routeEnvelope(spec:Spec):RouteEnvelope{return {scope:authorizationRouteScope(spec),baseline:authorizationRouting(spec)};}
 function App(){
  const [narrow,setNarrow]=useState(()=>matchMedia('(max-width: 900px)').matches);
  useEffect(()=>{const m=matchMedia('(max-width: 900px)');const switchMode=()=>setNarrow(m.matches);m.addEventListener('change',switchMode);return()=>m.removeEventListener('change',switchMode);},[]);
@@ -56,7 +59,11 @@ function App(){
  const canvas=useRef<HTMLCanvasElement>(null),file=useRef<HTMLInputElement>(null),lock=useRef(false),views=useRef<Record<string,ViewState>>({}),stage=useRef<HTMLDivElement>(null);
  const spec=caseSpecs.find(c=>c.id===id), state=id?all[id]:undefined;
  const registration=spec&&authorizationFor(spec), metadata=registration?.metadata;
- const routing=spec&&authorizationRouting(spec);
+ const env=spec&&routeEnvelope(spec);
+ const [localRoute,setLocalRoute]=useState<RouteView|null>(null),[routeReadError,setRouteReadError]=useState('');
+ const [editingRoute,setEditingRoute]=useState(false),[draftRoute,setDraftRoute]=useState<RoutePreview|null>(null);
+ const [editRole,setEditRole]=useState<typeof routeNames[number]>('Treating team'),[editTeam,setEditTeam]=useState<typeof teamOptions[number]>(teamOptions[0]);
+ const routing=routeReadError?({status:'hold',reason:routeReadError} as const):localRoute?.active??env?.baseline;
  const inspections=useMemo(()=>Object.fromEntries(caseSpecs.flatMap(s=>all[s.id]?[[s.id,inspectCase(s,all[s.id].sources,all[s.id].actions)]]:[])) as Record<string,Result>,[all]);
  const report=id?inspections[id]:undefined, finding=report?.findings.find(f=>f.id===selected);
  const documentTab=useRef<HTMLButtonElement>(null);
@@ -134,6 +141,9 @@ function App(){
     const validation=inspectCase(s,active.sources,active.actions);if(validation.issues.length)throw Error(validation.issues[0]);
     setAll(all=>({...all,[s.id]:active}));
    }
+   let applied:RouteView|null=null, problem='';
+   try{applied=await readRoute(routeEnvelope(s));}catch(e){problem=e instanceof Error?e.message:'Unable to read local routing.';}
+   setLocalRoute(applied);setRouteReadError(problem);setEditingRoute(false);setDraftRoute(null);
    setId(s.id);setError('');setNotice('');setZoom(100);setMobile('document');setScreen('findings');setNote('');
    const candidate=inspectCase(s,active.sources,active.actions);
    const saved=views.current[s.id];
@@ -168,7 +178,18 @@ function App(){
   const actions=applyCaseAction(spec,state.sources,state.actions,{type:'note',reason:note,expectedRevision:report.revision,expectedFingerprint:report.fingerprint});
   await commit({...state,actions,revision:state.revision+1});setNote('');setNotice('Reviewer note recorded. No requirement was resolved.');});
  }
- const selectedRequest=finding&&documentationRequest(finding,spec);
+ function reviewRouting(){
+  if(!env||!localRoute||!state)return;
+  try{setDraftRoute(previewRoute(env,localRoute,{role:editRole,team:editTeam},state.revision));setError('');}
+  catch(e){setDraftRoute(null);setError(e instanceof Error?e.message:'Could not prepare this routing change.');}
+ }
+ function confirmRouting(){void act(async()=>{
+  if(!env||!draftRoute)return;
+  const next=await commitRoute(env,draftRoute);
+  setLocalRoute(next);setDraftRoute(null);setEditingRoute(false);
+  setNotice('Local routing revision '+next.revision+' applied. Documentation requirements are unchanged; nothing was sent.');
+ });}
+ const selectedRequest=finding&&documentationRequest(finding,spec,routing);
  const issues=report?.findings.filter(f=>!good(f)).length??0;
  const canRecord=!!report&&!report.issues.length&&!['recorded-open','reviewed'].includes(report.review.status);
  const rows=useMemo(()=>caseSpecs.flatMap(s=>{const p=inspections[s.id];if(!p)return[];const open=p.findings.filter(f=>!good(f)).length;return [{spec:s,id:s.id,title:s.title,context:s.description,review:p.review.status,prepared:p.findings.filter(correctionReady).length,docs:all[s.id].sources.length,findings:p.findings.length,complete:p.findings.filter(f=>f.documented!=null).length,open}]}).filter(r=>(!onlyOpen||r.open>0)&&(`${r.id} ${r.title} ${r.context}`).toLowerCase().includes(workQuery.toLowerCase())).sort((a,b)=>b.prepared-a.prepared||b.open-a.open),[all,inspections,onlyOpen,workQuery]);
@@ -198,8 +219,20 @@ function App(){
   </div>}
   {screen==='requests'&&<div className="pa-section"><h2>Missing information</h2><p>Use the draft for the responsible team. Nothing is sent from Evidence.</p>
    {routing&&<div className="pa-routing"><small>Documentation routing</small><strong>{routingLabel(routing)}</strong><p>{routing.status==='hold'?routing.reason:'Fictional protocol for this clinic. Does not change documentation requirements.'}</p></div>}
+   {env&&localRoute?.active.status==='bound'&&<section className="route-editor" aria-label="Local routing settings">
+    {!editingRoute?<button type="button" className="secondary" disabled={busy} onClick={()=>{setEditingRoute(true);setDraftRoute(null);}}>Edit routing</button>:<>
+     <h3>Route an information request</h3><p>Changes apply only to this fictional case and policy. Specialist review stays manual.</p>
+     <div className="route-fields"><label>Operational role<select value={editRole} disabled={busy} onChange={e=>{setEditRole(e.target.value as typeof editRole);setDraftRoute(null);}}>{routeNames.map(role=><option key={role}>{role}</option>)}</select></label>
+      <label>New team<select value={editTeam} disabled={busy} onChange={e=>{setEditTeam(e.target.value as typeof editTeam);setDraftRoute(null);}}>{teamOptions.map(team=><option key={team}>{team}</option>)}</select></label></div>
+     <div className="route-actions"><button type="button" className="secondary" disabled={busy} onClick={reviewRouting}>Preview change</button>
+      <button type="button" className="text-action" disabled={busy} onClick={()=>{setEditingRoute(false);setDraftRoute(null);}}>Discard change</button></div>
+     {draftRoute&&<div className="route-proof" role="status"><strong>Preview · not applied</strong><p>{draftRoute.role}: {draftRoute.previous??'Default role (no team)'} → {draftRoute.team}</p></div>}
+     {draftRoute&&<button type="button" className="primary" disabled={busy} onClick={confirmRouting}>Confirm routing change</button>}
+    </>}
+    {localRoute.history.length>0&&<details><summary>Routing history</summary><ol>{[...localRoute.history].reverse().map(entry=><li key={entry.nonce}>r{entry.revision} · {entry.role}: {entry.previous??'Default role (no team)'} → {entry.team}</li>)}</ol></details>}
+   </section>}
    <button className="secondary" onClick={()=>exportReport('requests')} disabled={busy}><Download size={16}/> Download missing-information request</button>
-   {ranked(report.findings).flatMap(f=>{const r=documentationRequest(f,spec);return r?[<section key={f.id} className="pa-request"><button className="pa-line" onClick={()=>choose(f)}><strong>{f.label}</strong><ChevronRight size={16}/></button><small>{r.owner}{r.team&&<> · {r.team}</>}</small><p>{r.request}</p></section>]:[]})}
+   {ranked(report.findings).flatMap(f=>{const r=documentationRequest(f,spec,routing);return r?[<section key={f.id} className="pa-request"><button className="pa-line" onClick={()=>choose(f)}><strong>{f.label}</strong><ChevronRight size={16}/></button><small>{r.owner}{r.team&&<> · {r.team}</>}</small><p>{r.request}</p></section>]:[]})}
   </div>}
   {screen==='history'&&<div className="pa-section"><h2>Review history</h2>
    <p>{report.review.status==='recorded-open'?'Reviewed with open items · not submitted':report.review.status==='stale'?'Prior review is stale after changes':'Review not yet recorded'}</p>
@@ -236,11 +269,16 @@ function App(){
   <details className="supporting-records"><summary>Imported assertion and policy sources</summary>{evidenceContext()}<button className="text-action" onClick={()=>{const e=finding.evidence[0];if(e)locate(e);}} disabled={!finding.evidence.length}>Return to cited clinical evidence</button></details>
  </section>;
  function exportReport(kind:'packet'|'requests'='packet'){void act(async()=>{
-  if(!spec||!report||!state)return;
-  const cache=await read<Actions>(id);if((cache?.revision??0)!==state.revision)throw Error('Another tab changed this review. Reopen before exporting.');
+  if(!spec||!report||!state||!env||!routing)return;
+  const requireCurrentExport=async()=>{
+   const snap=await readExportSnapshot(env);
+   if(snap.caseRevision!==state.revision)throw Error('Another tab changed this review. Reopen before exporting.');
+   if(!sameRouting(routing,snap.route.active))throw Error('Another tab changed this routing. Reopen the case before exporting.');
+  };
+  await requireCurrentExport();
   const {writeAuthorizationPdf}=await import('./authorization-packet.ts');
-  const bytes=await writeAuthorizationPdf(kind,{spec,report,state});
-  const current=await read<Actions>(id);if((current?.revision??0)!==state.revision)throw Error('Another tab changed this review. Reopen before exporting.');
+  const bytes=await writeAuthorizationPdf(kind,{spec,report,state},routing);
+  await requireCurrentExport();
   downloads(id+(kind==='packet'?'-authorization-preparation.pdf':'-missing-information-request.pdf'),bytes.buffer as ArrayBuffer,'application/pdf');
   setNotice(kind==='packet'?'Authorization preparation packet downloaded. Not submitted.':'Draft missing-information request downloaded. Not sent.');
  });}
