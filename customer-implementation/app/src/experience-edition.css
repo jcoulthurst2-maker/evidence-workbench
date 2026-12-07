@@ -1,0 +1,75 @@
+/* Local semantic-token port from the qualified Experience Core.
+ * Application accent remains a restrained Evidence teal; states/focus/spacing
+ * use the shared semantic contract. No shared runtime or asset dependency.
+ */
+.app{
+ --ex-bg:#f6f7f9;--ex-surface:#fff;--ex-text:#162032;--ex-muted:#495a70;--ex-border:#d9e1e9;
+ --ex-accent:#165a55;--ex-accent-soft:#edf5f1;--ex-focus:#263db4;
+ --ex-hold:#793604;--ex-hold-bg:#fff1df;--ex-good:#1c614d;--ex-good-bg:#e4f6f0;
+ --ex-neutral:#4a5365;--ex-neutral-bg:#ecf0f4;--ex-error:#922332;--ex-error-bg:#fdebef;
+ --ex-1:4px;--ex-2:8px;--ex-3:12px;--ex-4:16px;--ex-6:24px;--ex-8:32px;
+ --ex-radius:6px;--ex-radius-lg:10px;--ex-target:36px;
+ --muted:var(--ex-muted);--ink:var(--ex-text);--teal:var(--ex-accent);--border:var(--ex-border);
+ background:var(--ex-bg);color:var(--ex-text);
+}
+.app :focus-visible{outline-color:var(--ex-focus)}
+.app .attention{background:var(--ex-hold-bg);color:var(--ex-hold)}
+.app .positive{background:var(--ex-good-bg);color:var(--ex-good)}
+.app .toast.error{background:var(--ex-error-bg);color:var(--ex-error);border-color:#c08e96}
+.app-header{background:#142d34;border-color:#25434a}
+.experience-queue{min-height:100dvh}
+.experience-queue .queue-head{border-bottom:1px solid var(--ex-border);padding-bottom:var(--ex-4)}
+.experience-queue .queue-head p{max-width:62ch}
+.experience-queue .queue-table th{background:#edf2f4}
+.experience-queue .queue-table td{background:var(--ex-surface)}
+.experience-case .case-header{border-color:var(--ex-border)}
+.experience-case .case-title span{letter-spacing:.045em;text-transform:uppercase}
+.case-waypoint{
+ display:flex;align-items:center;justify-content:space-between;gap:var(--ex-4);
+ min-height:61px;padding:var(--ex-2) var(--ex-4);
+ background:#f7faf8;border-bottom:1px solid var(--ex-border);color:var(--ex-text);
+}
+.waypoint-context{display:flex;align-items:center;gap:var(--ex-2);min-width:0}
+.waypoint-context>div{min-width:0}
+.waypoint-context strong{font-size:13px;line-height:1.2;display:block}
+.waypoint-context small{display:block;color:var(--ex-muted);font-size:11px;line-height:1.26;margin-top:2px}
+.waypoint-context .pill{flex-shrink:0}
+.waypoint-actions{display:flex;gap:var(--ex-2);align-items:center;min-width:0}
+.waypoint-actions button{min-height:var(--ex-target);border-radius:var(--ex-radius)}
+.waypoint-actions .primary{justify-content:space-between;text-align:left}
+.experience-case .detail{padding:var(--ex-3) var(--ex-4)}
+.experience-case .detail dl{margin:var(--ex-2) 0}
+.experience-case .detail dl div{padding:6px 0}
+.experience-case .detail h3{margin-top:var(--ex-2)}
+.experience-case .source-return{width:100%;justify-content:flex-start;padding:0 var(--ex-3);min-height:var(--ex-target);background:var(--ex-accent-soft);border-radius:0}
+.experience-case .pa-section h2:focus{outline:none;color:var(--ex-accent);text-decoration:underline;text-underline-offset:.25em}
+.experience-case .pa-section h2:focus-visible{outline:2px solid var(--ex-focus);outline-offset:2px}
+.experience-case .viewer-head{background:#f7faf8}
+.experience-case .excerpt{border-color:#76a99d;background:var(--ex-accent-soft)}
+.experience-case .workbench .pa-section,.experience-case .navigator,.experience-case .detail{scrollbar-color:#a1b4b5 transparent}
+@media (min-width:901px){
+ .experience-case{min-height:100dvh;height:100dvh;display:flex;flex-direction:column}
+ .experience-case>.app-header,.experience-case>.case-header,.experience-case>.case-waypoint{flex-shrink:0}
+ .experience-case .desktop-workspace{height:auto;flex:1;min-height:420px}
+}
+@media(max-width:900px){
+ .app{--ex-target:44px}
+ .experience-case{padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+ .experience-case .prepared-finding{padding-bottom:5px}
+ .experience-case .fast-values small{line-height:1.13}
+ .experience-case .fast-values strong{font-weight:730}
+ .case-waypoint{display:grid;gap:var(--ex-2);padding:var(--ex-2) var(--ex-3) var(--ex-3);min-height:0}
+ .waypoint-context strong{display:none}
+ .waypoint-context small{font-size:11px;margin-top:0}
+ .waypoint-actions{display:grid;gap:4px 6px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+ .waypoint-actions .primary{grid-column:1/-1}
+ .waypoint-actions .secondary{width:100%;white-space:normal;font-size:11px;line-height:1.2;padding:4px 7px;text-align:center}
+ .waypoint-actions .secondary:last-child:nth-child(2){grid-column:1/-1}
+ .experience-case .mobile-workspace{height:clamp(230px,33dvh,360px);min-height:230px}
+ .experience-case .mobile-workspace:has([role=tabpanel][data-state=active] .navigator){height:clamp(310px,calc(100dvh - 295px),670px)}
+ .experience-case .inline-mobile-review{padding-block:var(--ex-2) var(--ex-4)}
+ .experience-case .inline-mobile-review textarea{scroll-margin-bottom:80px}
+ .experience-case .mobile-footer{box-shadow:0 -4px 14px #263c4614}
+ .experience-case .workspace-tabs button{min-height:var(--ex-target)}
+}
+@media(prefers-reduced-motion:reduce){.app *{scroll-behavior:auto!important;animation-duration:.001ms!important;transition-duration:.001ms!important}}

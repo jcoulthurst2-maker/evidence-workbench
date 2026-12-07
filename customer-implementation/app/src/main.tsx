@@ -15,6 +15,7 @@ import {routeNames} from './review-routing.ts';
 import {tick,elapsed} from './timing.ts';
 import './workbench.css';
 import './authorization-workspace.css';
+import './experience-edition.css';
 const caseSpecs=authorizations.map(r=>r.spec);
 const dateDisplays=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short'});
 type Spec=(typeof caseSpecs)[number];
@@ -68,6 +69,15 @@ function App(){
  const report=id?inspections[id]:undefined, finding=report?.findings.find(f=>f.id===selected);
  const documentTab=useRef<HTMLButtonElement>(null);
  const queueSearch=useRef<HTMLInputElement>(null);
+ const reviewReason=useRef<HTMLTextAreaElement>(null),workHeading=useRef<HTMLHeadingElement>(null);
+ const [focusIntent,setFocusIntent]=useState<'review'|'source'|'work'|null>(null);
+ useLayoutEffect(()=>{
+  if(!focusIntent||!id)return;
+  const target=focusIntent==='review'?reviewReason.current:focusIntent==='source'?stage.current:workHeading.current;
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'nearest',inline:'nearest'});
+  setFocusIntent(null);
+ },[focusIntent,id]);
  const returnToQueue=useRef(false);
  useLayoutEffect(()=>{
   if(id||!returnToQueue.current)return;
@@ -124,7 +134,7 @@ function App(){
  function leaveCase(){
   if(busy)return;
   if(id&&state)views.current[id]={selected,doc,page,zoom,highlight,query,hit,mobile,screen,reason,revision:state.revision};
-  returnToQueue.current=true;
+  setFocusIntent(null);returnToQueue.current=true;
   setId('');setNotice('');setError('');
  }
  function openCase(s:Spec){
@@ -190,6 +200,19 @@ function App(){
   setNotice('Local routing revision '+next.revision+' applied. Documentation requirements are unchanged; nothing was sent.');
  });}
  const selectedRequest=finding&&documentationRequest(finding,spec,routing);
+ function useWork(view:'matrix'|'requests'|'history'){
+  setScreen(view);if(narrow)setMobile('findings');setFocusIntent('work');
+ }
+ function highlightedSource(){
+  if(!finding?.evidence.length)return;
+  locate(finding.evidence[0]);setFocusIntent('source');
+ }
+ function nextReview(){
+  if(finding&&correctionReady(finding)){
+   if(narrow)setMobile('document');setFocusIntent('review');
+  }else if(selectedRequest){useWork('requests');}
+  else{useWork('history');}
+ }
  const issues=report?.findings.filter(f=>!good(f)).length??0;
  const canRecord=!!report&&!report.issues.length&&!['recorded-open','reviewed'].includes(report.review.status);
  const rows=useMemo(()=>caseSpecs.flatMap(s=>{const p=inspections[s.id];if(!p)return[];const open=p.findings.filter(f=>!good(f)).length;return [{spec:s,id:s.id,title:s.title,context:s.description,review:p.review.status,prepared:p.findings.filter(correctionReady).length,docs:all[s.id].sources.length,findings:p.findings.length,complete:p.findings.filter(f=>f.documented!=null).length,open}]}).filter(r=>(!onlyOpen||r.open>0)&&(`${r.id} ${r.title} ${r.context}`).toLowerCase().includes(workQuery.toLowerCase())).sort((a,b)=>b.prepared-a.prepared||b.open-a.open),[all,inspections,onlyOpen,workQuery]);
@@ -201,6 +224,7 @@ function App(){
   <div className="pa-nav" role="group" aria-label="Authorization workspace">
    {[['findings','Findings'],['summary','Summary'],['matrix','Requirements'],['requests','Requests'],['history','History']].map(([view,label])=><button key={view} type="button" aria-pressed={screen===view} onClick={()=>setScreen(view)}>{label}</button>)}
   </div>
+  {narrow&&mobile!=='document'&&finding?.evidence.length? <button type="button" className="text-action source-return" onClick={highlightedSource}><FileText size={14}/> Return to highlighted source</button>:null}
   {screen==='findings'&&<>
    <div className="pane-title">Case findings <span>{report.findings.length}</span></div>
    {ranked(report.findings).map(f=><button className={'finding-link '+(selected===f.id?'active':'')} aria-pressed={selected===f.id} key={f.id} onClick={()=>choose(f)}>{good(f)?<Check size={16}/>:<CircleAlert size={16}/>}<span>{f.label}<small>{statusOf(f)}</small></span><ChevronRight size={14}/></button>)}
@@ -212,12 +236,12 @@ function App(){
    {report.findings.filter(f=>f.kind!=='manual-review').map(f=><button className="pa-line" key={f.id} onClick={()=>choose(f)}><span>{f.label}</span><strong>{unit(f,f.documented)}</strong></button>)}
    <div className="pa-meta">Case identifiers and request metadata are fixture intake fields, not clinical facts. Click a documented value to see its source.</div>
   </div>}
-  {screen==='matrix'&&<div className="pa-section"><h2>Requirements and evidence</h2><p>Each fictional criterion is evaluated separately from the imported claim. “Met” is not coverage or approval.</p>
+  {screen==='matrix'&&<div className="pa-section"><h2 ref={workHeading} tabIndex={-1}>Requirements and evidence</h2><p>Each fictional criterion is evaluated separately from the imported claim. “Met” is not coverage or approval.</p>
    <table className="pa-matrix"><thead><tr><th scope="col">Criterion</th><th scope="col">Assessment</th></tr></thead><tbody>
    {report.findings.map(f=><tr key={f.id}><th scope="row"><button onClick={()=>choose(f)}>{f.requirementLabel}</button></th><td><Pill ok={f.requirement==='met'}>{f.kind==='manual-review'?'Manual':pretty(f.requirement)}</Pill><small>{f.documented==null?'No verified value':unit(f,f.documented)} · {f.evidence.length} citation{f.evidence.length===1?'':'s'}</small></td></tr>)}
    </tbody></table>
   </div>}
-  {screen==='requests'&&<div className="pa-section"><h2>Missing information</h2><p>Use the draft for the responsible team. Nothing is sent from Evidence.</p>
+  {screen==='requests'&&<div className="pa-section"><h2 ref={workHeading} tabIndex={-1}>Missing information</h2><p>Use the draft for the responsible team. Nothing is sent from Evidence.</p>
    {routing&&<div className="pa-routing"><small>Documentation routing</small><strong>{routingLabel(routing)}</strong><p>{routing.status==='hold'?routing.reason:'Fictional protocol for this clinic. Does not change documentation requirements.'}</p></div>}
    {env&&localRoute?.active.status==='bound'&&<section className="route-editor" aria-label="Local routing settings">
     {!editingRoute?<button type="button" className="secondary" disabled={busy} onClick={()=>{setEditingRoute(true);setDraftRoute(null);}}>Edit routing</button>:<>
@@ -234,7 +258,7 @@ function App(){
    <button className="secondary" onClick={()=>exportReport('requests')} disabled={busy}><Download size={16}/> Download missing-information request</button>
    {ranked(report.findings).flatMap(f=>{const r=documentationRequest(f,spec,routing);return r?[<section key={f.id} className="pa-request"><button className="pa-line" onClick={()=>choose(f)}><strong>{f.label}</strong><ChevronRight size={16}/></button><small>{r.owner}{r.team&&<> · {r.team}</>}</small><p>{r.request}</p></section>]:[]})}
   </div>}
-  {screen==='history'&&<div className="pa-section"><h2>Review history</h2>
+  {screen==='history'&&<div className="pa-section"><h2 ref={workHeading} tabIndex={-1}>Review history</h2>
    <p>{report.review.status==='recorded-open'?'Reviewed with open items · not submitted':report.review.status==='stale'?'Prior review is stale after changes':'Review not yet recorded'}</p>
    {state?.actions.length?<ol className="pa-history">{[...state.actions].reverse().map(action=><li key={action.revision}><strong>{action.type==='correct'?'Source-supported correction':action.type==='review-open'?'Review with open items':action.type==='note'?'Reviewer note':'Source set changed'} · #{action.revision}</strong><small>{dateDisplays.format(new Date(action.at))}</small><p>{action.reason}</p>{action.type==='correct'&&<p>{show(action.previous)} → {show(action.value)}</p>}{action.type==='sources-changed'&&<p>Added: {action.addedSourceIds.map(x=>state.sources.find(s=>s.id===x)?.name??x).join(', ')||'None'}</p>}</li>)}</ol>:<p className="pa-meta">No reviewer actions recorded.</p>}
    <div className="review-form"><label>Case note<textarea maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label><button className="secondary" disabled={busy||note.trim().length<5} onClick={addNote}>Save reviewer note</button></div>
@@ -252,17 +276,25 @@ function App(){
   if(passage)locate({sourceId:original.id,sha256:original.sha256,page:passage.page,index:passage.index,box:passage.box,excerpt:passage.text});
  }
  function evidenceContext(){return <div className="pa-reference-actions"><button className="text-action" onClick={()=>revealContext('imported-summary')}><FileText size={14}/> Original AI summary</button><button className="text-action" onClick={()=>revealContext('policy')}><FileText size={14}/> Fictional policy</button></div>}
- const detail=finding&&<div className="detail"><span className="micro">SELECTED FINDING</span><h2>{finding.label}</h2><Pill ok={good(finding)}>{statusOf(finding)}</Pill><dl><div><dt>Imported assertion</dt><dd>{unit(finding,finding.original)}</dd></div><div><dt>{good(finding)||finding.status==='supported'?'Working value':'Working value (not verified)'}</dt><dd>{unit(finding,finding.current)}</dd></div><div><dt>Documented value</dt><dd>{unit(finding,finding.documented)}</dd></div><div><dt>Fictional requirement</dt><dd>{finding.requirementLabel}<small>{finding.requirement==='met'?'Met':finding.requirement==='unmet'?'Unmet':pretty(finding.requirement)}</small></dd></div></dl>{evidenceContext()}<h3>Linked evidence</h3>{finding.evidence.length?finding.evidence.map(e=><button key={e.sha256+':'+e.page+':'+e.index} className="excerpt" onClick={()=>locate(e)}><span><FileText size={14}/>{state?.sources.find(z=>z.id===e.sourceId)?.name} · p. {e.page}<SquareArrowOutUpRight size={13}/></span><q>{e.excerpt}</q></button>):<p className="empty">No qualifying passage. Request the original supporting record.</p>}<h3>Reviewer action</h3>{correctionReady(finding)?<div className="review-form"><label>Prepared source-supported correction <output aria-label="Source-supported value">{unit(finding,finding.documented)}</output></label><label>Review reason<textarea value={reason} maxLength={1000} onChange={e=>updateReason(e.target.value)} placeholder="Why does the source support this value?"/></label><button className="primary" disabled={busy||reason.trim().length<5} onClick={change}>Save correction</button></div>:<p className="next-action">{guidance(finding)}</p>}{selectedRequest&&<div className="context-request"><strong>{selectedRequest.team??selectedRequest.owner}</strong><p>{selectedRequest.request}</p></div>}</div>;
+ const detail=finding&&<div className="detail"><span className="micro">SELECTED FINDING</span><h2>{finding.label}</h2><Pill ok={good(finding)}>{statusOf(finding)}</Pill><dl><div><dt>Imported assertion</dt><dd>{unit(finding,finding.original)}</dd></div><div><dt>{good(finding)||finding.status==='supported'?'Working value':'Working value (not verified)'}</dt><dd>{unit(finding,finding.current)}</dd></div><div><dt>Documented value</dt><dd>{unit(finding,finding.documented)}</dd></div><div><dt>Fictional requirement</dt><dd>{finding.requirementLabel}<small>{finding.requirement==='met'?'Met':finding.requirement==='unmet'?'Unmet':pretty(finding.requirement)}</small></dd></div></dl>{evidenceContext()}<h3>Linked evidence</h3>{finding.evidence.length?finding.evidence.map(e=><button key={e.sha256+':'+e.page+':'+e.index} className="excerpt" onClick={()=>locate(e)}><span><FileText size={14}/>{state?.sources.find(z=>z.id===e.sourceId)?.name} · p. {e.page}<SquareArrowOutUpRight size={13}/></span><q>{e.excerpt}</q></button>):<p className="empty">No qualifying passage. Request the original supporting record.</p>}<h3>Reviewer action</h3>{correctionReady(finding)?<div className="review-form"><label>Prepared source-supported correction <output aria-label="Source-supported value">{unit(finding,finding.documented)}</output></label><label>Review reason<textarea ref={reviewReason} value={reason} maxLength={1000} onChange={e=>updateReason(e.target.value)} placeholder="Why does the source support this value?"/></label><button className="primary" disabled={busy||reason.trim().length<5} onClick={change}>Save correction</button></div>:<p className="next-action">{guidance(finding)}</p>}{selectedRequest&&<div className="context-request"><strong>{selectedRequest.team??selectedRequest.owner}</strong><p>{selectedRequest.request}</p></div>}</div>;
  const prepared=finding&&<section className="prepared-finding" aria-label="Prepared finding">
   <div className="prepared-selector"><label htmlFor="finding-switch">Finding</label><select id="finding-switch" value={selected} onChange={e=>{const f=report?.findings.find(f=>f.id===e.target.value);if(f)choose(f);}}>{ranked(report?.findings??[]).map(f=><option value={f.id} key={f.id}>{f.label} · {statusOf(f)}</option>)}</select></div>
-  <div className="fast-values"><div><small>Imported</small><strong>{unit(finding,finding.original)}</strong></div><div><small>Documented</small><strong>{unit(finding,finding.documented)}</strong></div><div><small>Fictional rule</small><strong>{finding.requirementLabel}</strong></div></div>
-  <p className="prepared-status"><Pill ok={good(finding)}>{statusOf(finding)}</Pill> <span>{correctionReady(finding)?'Compare the linked source, then confirm or leave open.':finding.status==='supported'&&finding.requirement!=='met'?'Source value recorded; requirement still open.':good(finding)?'Current source meets this fictional rule.':'No supported correction available.'}</span></p>
+  <div className="fast-values"><div><small>Imported</small><strong>{unit(finding,finding.original)}</strong></div><div><small>Documented</small><strong>{unit(finding,finding.documented)}</strong></div><div><small>Fictional rule · {pretty(finding.requirement)}</small><strong>{finding.requirementLabel}</strong></div></div>
+ </section>;
+ const waypoint=finding&&<section className="case-waypoint" aria-label="Current review task">
+  <div className="waypoint-context"><Pill ok={good(finding)}>{statusOf(finding)}</Pill><div><strong>{finding.label}</strong>
+   <small>{correctionReady(finding)?'Check the original passage before saving a reason.':selectedRequest?'Documentation still needs attention. No finding is cleared here.':'Check review history and remaining open items.'}</small></div></div>
+  <div className="waypoint-actions">
+   <button type="button" className="primary" onClick={nextReview}>{correctionReady(finding)?'Review source and reason':selectedRequest?'Review missing information':'Review case status'}<ArrowRight aria-hidden="true" size={15}/></button>
+   <button type="button" className="secondary waypoint-requirements" onClick={()=>useWork('matrix')}>Requirements and evidence</button>
+   {correctionReady(finding)&&selectedRequest&&<button type="button" className="secondary waypoint-requests" onClick={()=>useWork('requests')}>Open requests</button>}
+  </div>
  </section>;
  const mobileReview=finding&&<section className="inline-mobile-review" aria-labelledby="inline-review-title">
   <h2 id="inline-review-title">Reviewer action</h2>
   {(finding.evidence.length>1)&&<div className="mobile-citations">{finding.evidence.map(e=><button key={e.sha256+':'+e.page+':'+e.index} className="excerpt" onClick={()=>{locate(e);stage.current?.focus({preventScroll:false});}}><span><FileText size={14}/>{state?.sources.find(z=>z.id===e.sourceId)?.name} · p. {e.page}</span><q>{e.excerpt}</q></button>)}</div>}
   <p className="review-caption">{guidance(finding)}</p>
-  {correctionReady(finding)&&<div className="review-form"><label>Review reason<textarea value={reason} maxLength={1000} onChange={e=>updateReason(e.target.value)} placeholder="Why does the source support this value?"/></label><button className="primary" disabled={busy||reason.trim().length<5} onClick={change}>Save correction</button></div>}
+  {correctionReady(finding)&&<div className="review-form"><label>Review reason<textarea ref={reviewReason} value={reason} maxLength={1000} onChange={e=>updateReason(e.target.value)} placeholder="Why does the source support this value?"/></label><button className="primary" disabled={busy||reason.trim().length<5} onClick={change}>Save correction</button></div>}
   <p className="review-caption">{report?.review.status==='recorded-open'?'Review recorded. Unmet criteria remain open.':canRecord?issues?'Record the case review without clearing '+issues+' open requirement(s).':'Record an explicit review of this source revision.':'Record review separately from documentation readiness.'}</p>
   <button className="secondary" disabled={busy||!canRecord} onClick={finish}>Record review with open items</button>
   {selectedRequest&&<details className="context-request"><summary>What to request · {selectedRequest.team??selectedRequest.owner}</summary><p>{selectedRequest.request}</p></details>}
@@ -282,7 +314,7 @@ function App(){
   downloads(id+(kind==='packet'?'-authorization-preparation.pdf':'-missing-information-request.pdf'),bytes.buffer as ArrayBuffer,'application/pdf');
   setNotice(kind==='packet'?'Authorization preparation packet downloaded. Not submitted.':'Draft missing-information request downloaded. Not sent.');
  });}
- return <div className="app">
+ return <div className={id?"app experience-case":"app experience-queue"}>
  <header className="app-header"><button className="brand" onClick={leaveCase} aria-label="Evidence case queue"><span className="mark"><Activity size={19}/></span><strong>Evidence</strong></button><span className="header-divider"/><span className="system-name">Prior Authorization Workbench</span><span className="sandbox">Staging · synthetic</span></header>
  {error&&<div className="toast error" role="alert">{error}<button className="icon" onClick={()=>setError('')} aria-label="Dismiss error"><X size={17}/></button></div>}{notice&&<div className="toast" role="status">{notice}<button className="icon" onClick={()=>setNotice('')} aria-label="Dismiss message"><X size={17}/></button></div>}
  {!id?<main className="queue-page" id="case-queue"><div className="queue-head"><span className="micro">MEDICATION ACCESS / OPERATIONS</span><h1>Authorization work queue</h1><p>Prepare the request, verify the supporting records, and hand off outstanding information. Synthetic training only.</p></div><div className="queue-tool"><label><Search size={16}/><input aria-label="Search cases" ref={queueSearch} placeholder="Search case, medication or ID" value={workQuery} onChange={e=>setWorkQuery(e.target.value)}/></label><button className="secondary" aria-pressed={onlyOpen} onClick={()=>setOnlyOpen(!onlyOpen)}><ListFilter size={15}/>{onlyOpen?'Open only':'All cases'}</button></div>{(remaining>0||unavailable>0)&&<div className="queue-state">
@@ -290,6 +322,7 @@ function App(){
  </div>}{!rows.length?<p className="empty queue-empty">{remaining?'Prepared cases will appear as their sources become available.':Object.keys(all).length?'No cases match this view.':'No case is ready to review.'}</p>:<><table className="queue-table"><thead>{table.getHeaderGroups().map(h=><tr key={h.id}>{h.headers.map(c=><th key={c.id} scope="col" aria-sort={c.column.getIsSorted()==='asc'?'ascending':c.column.getIsSorted()==='desc'?'descending':undefined}>{c.column.getCanSort()?<button onClick={c.column.getToggleSortingHandler()}>{flexRender(c.column.columnDef.header,c.getContext())}<ArrowUpDown size={13}/></button>:flexRender(c.column.columnDef.header,c.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(r=><tr key={r.id}>{r.getVisibleCells().map(cell=><td key={cell.id}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</td>)}</tr>)}</tbody></table><div className="mobile-queue">{table.getRowModel().rows.map(({original:r})=><button className="mobile-row" key={r.id} onClick={()=>openCase(r.spec)}><span><small>{r.id} · {r.docs} sources</small><strong>{r.title}</strong><span>{r.complete}/{r.findings} documented{r.review==='recorded-open'?' · Review recorded':r.review==='stale'?' · Review needs refresh':r.prepared?' · '+r.prepared+' correction(s) ready':''}</span></span><Pill ok={!r.open}>{r.open?r.open+' open':'Checks passed'}</Pill><ChevronRight size={17}/></button>)}</div></>}</main>:spec&&report&&state&&<>
  <div className="case-header"><button className="icon" aria-label="Back to cases" onClick={leaveCase}><ArrowLeft size={19}/></button><div className="case-title"><span>{spec.id}</span><h1>{spec.title}</h1></div><div className="case-state"><Pill ok={!issues}>{issues?issues+' open':'Checks passed'}</Pill><span>{report.review.status==='recorded-open'?'Review recorded':report.review.status==='stale'?'Review needs refresh':report.findings.length+' findings'}</span></div><button className="secondary export-desktop" disabled={busy} onClick={()=>exportReport()}><Download size={16}/> Preparation packet</button></div>
  {narrow&&prepared}
+ {(!narrow||mobile==='document')&&waypoint}
  <input ref={file} hidden type="file" accept="application/pdf,.pdf" aria-label="Synthetic PDF" onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(!f)return;void act(async()=>{if(state.sources.length>=10)throw Error('This synthetic case supports up to ten source documents.');const bytes=new Uint8Array(await f.arrayBuffer());if(state.sources.reduce((n,s)=>n+s.bytes.length,bytes.length)>24*1024*1024)throw Error('The case exceeds 24 MB of PDFs.');const s=await parsePdf(crypto.randomUUID(),f.name,bytes);if(state.sources.some(x=>x.sha256===s.sha256))throw Error('This source PDF is already present.');const sources=[...state.sources,s];const actions=recordSourceChange(spec,state.sources,sources,state.actions,'A new synthetic source document was received.');await commit({...state,sources,actions,files:[...state.files,s],revision:state.revision+1});const fresh=inspectCase(spec,sources,actions);const previous=fresh.findings.find(f=>f.id===selected);if(previous)choose(previous,{...state,sources,actions,revision:state.revision+1});else{setDoc(s.id);setPage(1);setHighlight(null);setQuery('');setMobile('document');}setNotice('Evidence added and all findings re-evaluated.');});}}/>
  {!narrow&&<div className="desktop-workspace"><PanelGroup direction="horizontal"><Panel defaultSize={21} minSize={17} maxSize={34}>{nav}</Panel><PanelResizeHandle className="resizer"/><Panel defaultSize={50} minSize={34}>{viewer}</Panel><PanelResizeHandle className="resizer"/><Panel defaultSize={29} minSize={22} maxSize={39}>{detail}<div className="desktop-review-action"><button className="secondary" disabled={busy||!canRecord} onClick={finish}><Check size={16}/> Record review with open items</button></div></Panel></PanelGroup></div>}
  {narrow&&<Tabs.Root className="mobile-workspace" value={mobile} onValueChange={setMobile}><Tabs.List className="workspace-tabs" aria-label="Case views"><Tabs.Trigger ref={documentTab} value="document"><FileText size={16}/> Document</Tabs.Trigger><Tabs.Trigger value="findings"><ClipboardList size={16}/> Case work</Tabs.Trigger></Tabs.List><Tabs.Content value="document" forceMount>{viewer}</Tabs.Content><Tabs.Content value="findings" forceMount>{nav}</Tabs.Content></Tabs.Root>}
